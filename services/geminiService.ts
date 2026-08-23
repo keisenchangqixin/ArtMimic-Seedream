@@ -1089,10 +1089,11 @@ export const generateArt = async (
       throw new Error(`Seedream 5.0 Engine error (${res.status}): ${errText}`);
     }
 
+    let rawDataUrl = "";
     const json = await res.json();
     if (json.data && json.data[0]) {
       if (json.data[0].b64_json) {
-        return `data:image/png;base64,${json.data[0].b64_json}`;
+        rawDataUrl = `data:image/png;base64,${json.data[0].b64_json}`;
       } else if (json.data[0].url) {
         const imgRes = await fetch(json.data[0].url);
         const buffer = await imgRes.arrayBuffer();
@@ -1103,9 +1104,53 @@ export const generateArt = async (
           binary += String.fromCharCode(bytes[i]);
         }
         const base64Str = btoa(binary);
-        return `data:image/png;base64,${base64Str}`;
+        rawDataUrl = `data:image/png;base64,${base64Str}`;
       }
     }
-    throw new Error("No image data returned from Seedream 5.0 production engine.");
+
+    if (!rawDataUrl) {
+      throw new Error("No image data returned from Seedream 5.0 production engine.");
+    }
+
+    return await resizeImageBase64(rawDataUrl, resolution || "1K");
+  });
+};
+
+const resizeImageBase64 = (
+  base64DataUrl: string,
+  targetResolution: ImageResolution = "1K",
+): Promise<string> => {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined" || typeof Image === "undefined") {
+      return resolve(base64DataUrl);
+    }
+    const maxDim = targetResolution === "1K" ? 1024 : targetResolution === "2K" ? 2048 : 4096;
+    const img = new Image();
+    img.onload = () => {
+      let width = img.width;
+      let height = img.height;
+      if (width <= maxDim && height <= maxDim) {
+        return resolve(base64DataUrl);
+      }
+      if (width > height) {
+        height = Math.round((height * maxDim) / width);
+        width = maxDim;
+      } else {
+        width = Math.round((width * maxDim) / height);
+        height = maxDim;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL("image/png"));
+      } else {
+        resolve(base64DataUrl);
+      }
+    };
+    img.onerror = () => resolve(base64DataUrl);
+    img.src = base64DataUrl;
   });
 };
