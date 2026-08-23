@@ -37,7 +37,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       inputPayload.image_input = image_input;
     }
 
-    const startRes = await fetch(
+    let startRes = await fetch(
       'https://api.replicate.com/v1/models/bytedance/seedream-5-pro/predictions',
       {
         method: 'POST',
@@ -49,6 +49,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         body: JSON.stringify({ input: inputPayload })
       }
     );
+
+    // Auto-retry once after 2.5s if 429 Rate Limit encountered
+    if (startRes.status === 429) {
+      await new Promise((r) => setTimeout(r, 2500));
+      startRes = await fetch(
+        'https://api.replicate.com/v1/models/bytedance/seedream-5-pro/predictions',
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            Prefer: 'wait'
+          },
+          body: JSON.stringify({ input: inputPayload })
+        }
+      );
+    }
 
     if (!startRes.ok) {
       const errText = await startRes.text();

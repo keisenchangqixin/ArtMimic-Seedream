@@ -1094,11 +1094,23 @@ export const generateArt = async (
           throw new Error(proxyJson.error);
         }
       } else {
-        const errText = await proxyRes.text();
-        console.warn(`Proxy endpoint /api/generate returned ${proxyRes.status}: ${errText}. Attempting direct fallback...`);
+        let errMsg = "";
+        try {
+          const errJson = await proxyRes.json();
+          errMsg = errJson.error || errJson.detail || "";
+        } catch {
+          errMsg = await proxyRes.text();
+        }
+        if (proxyRes.status === 429) {
+          throw new Error("Replicate API rate limit reached (429). Please wait 10-15 seconds and try again.");
+        }
+        throw new Error(errMsg || `API route /api/generate returned error ${proxyRes.status}`);
       }
     } catch (proxyErr: any) {
-      console.warn("Proxy /api/generate call failed, trying direct Replicate fallback...", proxyErr);
+      if (proxyErr.message && !proxyErr.message.includes("Failed to fetch")) {
+        throw proxyErr;
+      }
+      console.warn("Proxy /api/generate call failed network connection, trying direct fallback...", proxyErr);
     }
 
     // 2. Direct Replicate API call fallback
