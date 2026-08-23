@@ -1071,12 +1071,10 @@ export const generateArt = async (
       }
     }
 
-    const targetSize = resolution === "4K" || resolution === "2K" ? "2K" : "1K";
-
     const inputPayload: any = {
       prompt: finalPromptTextWithMandate,
       aspect_ratio: apiAspectRatio,
-      size: targetSize,
+      size: "1K",
       output_format: "png",
     };
 
@@ -1144,7 +1142,7 @@ export const generateArt = async (
       throw new Error("No image data returned from Seedream 5.0 production engine.");
     }
 
-    return await resizeImageBase64(rawDataUrl, resolution || "1K");
+    return await resizeImageBase64(rawDataUrl, "1K");
   });
 };
 
