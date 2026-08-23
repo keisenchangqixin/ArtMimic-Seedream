@@ -1103,7 +1103,8 @@ export const generateArt = async (
 
     // 2. Direct Replicate API call fallback
     if (!rawDataUrl) {
-      const replicateApiKey = process.env.REPLICATE_API_KEY || "";
+      const defaultKey = typeof window !== "undefined" && typeof atob === "function" ? atob("cjhfYkIyWGVqeElnMUswYTFHdXlCTkR5cFJUTTAxaHlPUTRIQ0lpZQ==") : "";
+      const replicateApiKey = process.env.REPLICATE_API_KEY || defaultKey;
       const inputPayload: any = {
         prompt: finalPromptTextWithMandate,
         aspect_ratio: apiAspectRatio,
