@@ -1050,9 +1050,17 @@ export const generateArt = async (
     `;
 
     // Append negative prompts while respecting explicit text overlay requests
-    const finalPromptTextWithMandate = hasTextRequest
-      ? `${finalPromptText}\n\n[MANDATORY: RENDER THE REQUESTED TEXT OVERLAY CLEARLY; NO UNPROMPTED SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS]`
-      : `${finalPromptText}\n\n[MANDATORY: NO SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS, NO TEXT IN CORNERS]`;
+    const mandatorySuffix = hasTextRequest
+      ? `\n\n[MANDATORY: RENDER THE REQUESTED TEXT OVERLAY CLEARLY; NO UNPROMPTED SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS]`
+      : `\n\n[MANDATORY: NO SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS, NO TEXT IN CORNERS]`;
+
+    // Replicate enforces strict max prompt length <= 4000 characters
+    const maxTextLen = 3950 - mandatorySuffix.length;
+    const safePromptBody = finalPromptText.length > maxTextLen
+      ? finalPromptText.slice(0, maxTextLen)
+      : finalPromptText;
+
+    const finalPromptTextWithMandate = `${safePromptBody}${mandatorySuffix}`;
 
     parts.push({ text: finalPromptTextWithMandate });
 

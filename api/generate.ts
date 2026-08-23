@@ -26,8 +26,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { prompt, aspect_ratio, size, image_input } = req.body || {};
     const apiKey = process.env.REPLICATE_API_KEY || DEFAULT_KEY;
 
+    // Truncate prompt to max 3950 chars to satisfy Replicate's 4000 char max limit
+    const safePrompt = typeof prompt === 'string' ? prompt.slice(0, 3950) : '';
+
     const inputPayload: any = {
-      prompt,
+      prompt: safePrompt,
       aspect_ratio: aspect_ratio || '1:1',
       size: size || '1K',
       output_format: 'png'
