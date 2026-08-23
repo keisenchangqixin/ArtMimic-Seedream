@@ -1056,9 +1056,9 @@ export const generateArt = async (
 
     parts.push({ text: finalPromptTextWithMandate });
 
-    const openrouterApiKey = process.env.OPENROUTER_API_KEY || "";
+    const replicateApiKey = process.env.REPLICATE_API_KEY || "";
 
-    const inputReferences: any[] = [];
+    const imageInputs: string[] = [];
     if (referenceFiles && referenceFiles.length > 0) {
       for (const ref of referenceFiles) {
         if (ref.data) {
@@ -1066,57 +1066,78 @@ export const generateArt = async (
           const dataUrl = ref.data.startsWith("data:")
             ? ref.data
             : `data:${mime};base64,${ref.data}`;
-          inputReferences.push({
-            type: "image_url",
-            image_url: {
-              url: dataUrl,
-            },
-          });
+          imageInputs.push(dataUrl);
         }
       }
     }
 
-    const payload: any = {
-      model: "bytedance-seed/seedream-5-0-pro",
+    const targetSize = resolution === "4K" || resolution === "2K" ? "2K" : "1K";
+
+    const inputPayload: any = {
       prompt: finalPromptTextWithMandate,
       aspect_ratio: apiAspectRatio,
+      size: targetSize,
+      output_format: "png",
     };
 
-    if (inputReferences.length > 0) {
-      payload.input_references = inputReferences;
+    if (imageInputs.length > 0) {
+      inputPayload.image_input = imageInputs;
     }
 
-    const res = await fetch("https://openrouter.ai/api/v1/images", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${openrouterApiKey}`,
-        "Content-Type": "application/json",
+    const res = await fetch(
+      "https://api.replicate.com/v1/models/bytedance/seedream-5-pro/predictions",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${replicateApiKey}`,
+          "Content-Type": "application/json",
+          Prefer: "wait",
+        },
+        body: JSON.stringify({ input: inputPayload }),
       },
-      body: JSON.stringify(payload),
-    });
+    );
 
     if (!res.ok) {
       const errText = await res.text();
-      throw new Error(`Seedream 5.0 Engine error (${res.status}): ${errText}`);
+      throw new Error(`Replicate Seedream 5.0 Engine error (${res.status}): ${errText}`);
+    }
+
+    let data = await res.json();
+
+    while (
+      data.status !== "succeeded" &&
+      data.status !== "failed" &&
+      data.status !== "canceled"
+    ) {
+      await new Promise((r) => setTimeout(r, 1500));
+      const pollRes = await fetch(
+        `https://api.replicate.com/v1/predictions/${data.id}`,
+        {
+          headers: { Authorization: `Bearer ${replicateApiKey}` },
+        },
+      );
+      data = await pollRes.json();
+    }
+
+    if (data.status === "failed") {
+      throw new Error(
+        `Seedream 5.0 generation failed: ${data.error || "Unknown error"}`,
+      );
     }
 
     let rawDataUrl = "";
-    const json = await res.json();
-    if (json.data && json.data[0]) {
-      if (json.data[0].b64_json) {
-        rawDataUrl = `data:image/png;base64,${json.data[0].b64_json}`;
-      } else if (json.data[0].url) {
-        const imgRes = await fetch(json.data[0].url);
-        const buffer = await imgRes.arrayBuffer();
-        let binary = "";
-        const bytes = new Uint8Array(buffer);
-        const len = bytes.byteLength;
-        for (let i = 0; i < len; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        const base64Str = btoa(binary);
-        rawDataUrl = `data:image/png;base64,${base64Str}`;
+    if (data.output) {
+      const imgUrl = Array.isArray(data.output) ? data.output[0] : data.output;
+      const imgRes = await fetch(imgUrl);
+      const buffer = await imgRes.arrayBuffer();
+      let binary = "";
+      const bytes = new Uint8Array(buffer);
+      const len = bytes.byteLength;
+      for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i]);
       }
+      const base64Str = btoa(binary);
+      rawDataUrl = `data:image/png;base64,${base64Str}`;
     }
 
     if (!rawDataUrl) {
