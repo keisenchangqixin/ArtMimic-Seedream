@@ -466,6 +466,10 @@ export const generateMagicRoll = async (
       /coloring page|line art|black and white|outline|sketch|monochrome/i.test(
         keywords,
       );
+    const hasTextRequest =
+      /text|title|typography|font|dialogue|caption|overlay|reading:|words|quote/i.test(
+        keywords,
+      );
     const styleAndColorMandate = `
       *** ART STYLE, PROPORTION & COLOR PARITY MANDATE (CRITICAL) ***
       1. Analyze the provided reference images (if any).
@@ -485,7 +489,7 @@ export const generateMagicRoll = async (
          - If black and white line art (or if the user's keywords ask for a coloring page): EVERY generated prompt MUST explicitly state "black and white outline, line art, coloring page". YOU MUST STRICTLY AVOID ANY COLOR WORDS (e.g., do NOT use "blonde", "red", "blue", "colorful", "dark", "light"). Describe clothing and hair using textures, patterns, and lengths instead of colors.
          - If full color: The generated prompts MUST explicitly state "full color" and you may use color descriptions.
       4. If no references are provided, default to the style implied by the user's keywords.
-      ${isColoringPage ? `\n      5. COLOR EXCLUSION OVERRIDE: The user explicitly requested a coloring page/line art. YOU MUST NOT INCLUDE ANY COLOR WORDS. There should strictly be no color, ${storyMode ? "" : "no text, "}no frame, no names, no intricate patterns. Do not describe color in the prompts, such as pink hair, blue sky, yellow shirt. Do not shade or color the illustrations with black or grey.` : ""}
+      ${isColoringPage ? `\n      5. COLOR EXCLUSION OVERRIDE: The user explicitly requested a coloring page/line art. YOU MUST NOT INCLUDE ANY COLOR WORDS. There should strictly be no color, ${storyMode || hasTextRequest ? "" : "no text, "}no frame, no names, no intricate patterns. Do not describe color in the prompts, such as pink hair, blue sky, yellow shirt. Do not shade or color the illustrations with black or grey.` : ""}
     `;
 
     const frameMandate = `
@@ -494,7 +498,7 @@ export const generateMagicRoll = async (
       2. If the user did not ask for frames, the prompt must explicitly state "no frames, no borders, image fills the entire canvas".
     `;
 
-    const watermarkMandate = storyMode
+    const watermarkMandate = storyMode || hasTextRequest
       ? `
       *** WATERMARK & SIGNATURE BAN ***
       1. EVERY generated prompt MUST explicitly include the phrase "no signatures, no watermarks, no artist names".
@@ -739,15 +743,20 @@ export const generateArt = async (
         `;
     }
 
-    let textCommand = isSequential
-      ? `*** TEXT OVERLAY PERMITTED ***
+    const hasTextRequest =
+      /text|title|typography|font|dialogue|caption|overlay|reading:|words|quote/i.test(
+        prompt,
+      );
+
+    let textCommand = (isSequential || hasTextRequest)
+      ? `*** TEXT OVERLAY PERMITTED & MANDATED ***
     1. DO NOT render any watermarks, signatures, or copyright messages.
     2. DO NOT render any frames, borders, or polaroid edges around the image.
-    3. TEXT OVERLAY STYLING: If the prompt requests a "Text overlay:", you MUST render the text at the EXACT bottom middle of the image. To ensure consistency across story pages, you MUST strictly follow the exact font style and translucent backing box described in the prompt. Do NOT invent a different font, do NOT deviate from the described styling, and do NOT change the typography.
+    3. TEXT OVERLAY MANDATE: The user explicitly requested text/typography/text overlay. You MUST render the requested text clearly in the image according to the font, position, and exact wording specified in the prompt.
     4. ALL CHARACTERS SOLID: Render all characters (foreground and background) with solid, clear lines and full opacity. Do not render any characters as faint grey outlines, ghosts, or faded sketches.
     ${isColoringPage ? "5. COLORING PAGE OVERRIDE: There should strictly be no color, no frame, no names, no intricate patterns. Do not shade or color the illustrations with black or grey." : ""}`
-      : `*** STRICT NEGATIVE CONSTRAINT: ZERO TEXT, NO FRAMES, NO WATERMARKS. ***
-    1. DO NOT render any text, watermarks, signatures, or copyright messages.
+      : `*** STRICT NEGATIVE CONSTRAINT: ZERO UNPROMPTED TEXT, NO FRAMES, NO WATERMARKS. ***
+    1. DO NOT render any unprompted text, watermarks, signatures, or copyright messages.
     2. DO NOT render any frames, borders, or polaroid edges around the image.
     3. If the prompt explicitly says "no frames" or "no text", you MUST strictly obey and ensure the image fills the canvas without any borders or text.
     4. ALL CHARACTERS SOLID: Render all characters (foreground and background) with solid, clear lines and full opacity. Do not render any characters as faint grey outlines, ghosts, or faded sketches.
@@ -1040,8 +1049,10 @@ export const generateArt = async (
     ${ipProtectionMandate}
     `;
 
-    // Append a hardcoded negative prompt to the end of the user's prompt to ensure it's caught by the model
-    const finalPromptTextWithMandate = `${finalPromptText}\n\n[MANDATORY: NO SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS, NO TEXT IN CORNERS]`;
+    // Append negative prompts while respecting explicit text overlay requests
+    const finalPromptTextWithMandate = hasTextRequest
+      ? `${finalPromptText}\n\n[MANDATORY: RENDER THE REQUESTED TEXT OVERLAY CLEARLY; NO UNPROMPTED SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS]`
+      : `${finalPromptText}\n\n[MANDATORY: NO SIGNATURES, NO WATERMARKS, NO ARTIST NAMES, NO LOGOS, NO TEXT IN CORNERS]`;
 
     parts.push({ text: finalPromptTextWithMandate });
 
